@@ -22,6 +22,7 @@ dependencies:
   sqflite: ^2.4.0
   # ويندوز/لينكس/ماك: SQLite عبر FFI (sqflite نفسه للجوال فقط).
   sqflite_common_ffi: ^2.3.4
+  sqflite_common_ffi_web: ^1.3.1
   uuid: ^4.5.0
 
 dev_dependencies:

@@ -21,6 +21,15 @@ flutter test                       # اختبارات الوحدات
 
 بدون `API_BASE_URL` تظهر في شاشة الدخول خانة لعنوان السيرفر (مثل `192.168.1.5:8000`)، ويُحفظ على الجهاز.
 
+### المتصفح (Chrome)
+
+```bash
+flutter run -d chrome
+flutter build web            # الناتج: build/web/
+```
+
+في المتصفح تُستخدم SQLite WebAssembly (`sqflite_common_ffi_web`، الملفان `web/sqlite3.wasm` و`web/sqflite_sw.js`)، والبيانات تُحفظ في IndexedDB الخاص بالموقع. السيرفر يسمح بطلبات المتصفح (CORS) على `/api/*`. عند تحديث المكتبة أعد توليد الملفين: `dart run sqflite_common_ffi_web:setup`.
+
 ### ويندوز
 
 ```bash
