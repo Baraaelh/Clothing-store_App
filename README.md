@@ -19,7 +19,16 @@ flutter run --dart-define=API_BASE_URL=https://store.example.com/api/v1
 flutter test                       # اختبارات الوحدات
 ```
 
-بدون `API_BASE_URL` تظهر شاشة الدخول برسالة أن السيرفر غير مضبوط.
+بدون `API_BASE_URL` تظهر في شاشة الدخول خانة لعنوان السيرفر (مثل `192.168.1.5:8000`)، ويُحفظ على الجهاز.
+
+### ويندوز
+
+```bash
+flutter run -d windows
+flutter build windows        # الناتج: build/windows/x64/runner/Release/
+```
+
+يحتاج Visual Studio 2022 مع حزمة **Desktop development with C++**. على الديسكتوب تُستخدم SQLite عبر FFI (`sqflite_common_ffi`) بدل `sqflite`، والتطبيق يتصل بالسيرفر المحلي مباشرة (`127.0.0.1:8000`).
 
 ### اختبار التكامل مع باك اند حقيقي
 
