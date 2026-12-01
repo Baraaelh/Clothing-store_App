@@ -26,9 +26,12 @@ class ServerConfig {
   /// العنوان ثابت في النسخة (لا يُعدّل من شاشة الدخول).
   bool get isBuiltIn => ApiConfig.isConfigured;
 
+  /// افتراضيًا (نسخة بلا عنوان ثابت): السيرفر على نفس الجهاز، `php artisan serve`.
+  static const localDefault = 'http://127.0.0.1:8000/api/v1';
+
   Future<void> load() async {
     if (isBuiltIn || _storage == null) return;
-    _url = await _storage.read(key: _key) ?? '';
+    _url = await _storage.read(key: _key) ?? localDefault;
   }
 
   Future<void> save(String input) async {

@@ -30,13 +30,36 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    final auth = context.read<AuthCubit>();
-    if (!_server.isBuiltIn) {
+  Future<void> _submit() => context.read<AuthCubit>().login(_username.text, _password.text);
+
+  /// عنوان السيرفر مخفي في الشاشة؛ يُعدّل من هنا فقط عند الحاجة (نسخة بلا عنوان ثابت).
+  Future<void> _editServer() async {
+    _serverUrl.text = _server.url;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('إعدادات الاتصال'),
+        content: TextField(
+          controller: _serverUrl,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(
+            labelText: 'عنوان السيرفر',
+            hintText: '192.168.1.5:8000',
+            helperText: 'عنوان جهاز المشروع على نفس الشبكة، أو رابط الموقع',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (saved ?? false) {
       await _server.save(_serverUrl.text);
-      _serverUrl.text = _server.url;
+      if (mounted) setState(() {});
     }
-    await auth.login(_username.text, _password.text);
   }
 
   @override
@@ -78,30 +101,17 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           const SizedBox(height: 16),
                         ],
-                        if (!_server.isBuiltIn) ...[
-                          TextField(
-                            controller: _serverUrl,
-                            enabled: !form.submitting,
-                            keyboardType: TextInputType.url,
-                            textDirection: TextDirection.ltr,
-                            decoration: const InputDecoration(
-                              labelText: 'عنوان السيرفر',
-                              hintText: '192.168.1.5:8000',
-                              helperText: 'عنوان جهاز المشروع على نفس الواي فاي، أو رابط الموقع',
-                              prefixIcon: Icon(Icons.dns_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
                         TextField(
                           controller: _username,
                           enabled: !form.submitting,
-                          autofillHints: const [AutofillHints.username],
+                          autofillHints: const [AutofillHints.email, AutofillHints.username],
+                          keyboardType: TextInputType.emailAddress,
+                          autocorrect: false,
                           textInputAction: TextInputAction.next,
                           onSubmitted: (_) => _passwordFocus.requestFocus(),
                           decoration: const InputDecoration(
-                            labelText: 'اسم المستخدم',
-                            prefixIcon: Icon(Icons.person_outline),
+                            labelText: 'البريد الإلكتروني أو اسم المستخدم',
+                            prefixIcon: Icon(Icons.alternate_email),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -135,6 +145,17 @@ class _LoginPageState extends State<LoginPage> {
                               ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Text('تسجيل الدخول'),
                         ),
+                        if (!_server.isBuiltIn) ...[
+                          const SizedBox(height: 12),
+                          TextButton.icon(
+                            onPressed: form.submitting ? null : _editServer,
+                            icon: const Icon(Icons.settings_ethernet, size: 18),
+                            label: Text(
+                              'إعدادات الاتصال • ${_server.url.replaceFirst(RegExp(r'^https?://'), '').replaceFirst('/api/v1', '')}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   );

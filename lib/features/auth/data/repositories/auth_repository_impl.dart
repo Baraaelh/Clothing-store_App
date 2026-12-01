@@ -48,9 +48,11 @@ class AuthRepositoryImpl implements AuthRepository {
     } on ApiNotConfiguredException {
       return const Err(ValidationFailure('اكتب عنوان السيرفر أولًا'));
     } on NetworkException {
-      return const Err(NetworkFailure('تعذر الوصول للسيرفر. تأكد من العنوان ومن الاتصال بالشبكة'));
+      return const Err(
+        NetworkFailure('تعذر الوصول للسيرفر. تأكد أن المشروع يعمل، أو عدّل العنوان من «إعدادات الاتصال»'),
+      );
     } on UnauthorizedException {
-      return const Err(ValidationFailure('اسم المستخدم أو كلمة المرور غير صحيحة'));
+      return const Err(ValidationFailure('البريد/اسم المستخدم أو كلمة المرور غير صحيحة'));
     } on ServerException catch (e) {
       // 422 = بيانات خاطئة، 403 = حساب موقوف/جهاز مبطل، 429 = محاولات كثيرة.
       if (e.statusCode == 429) return const Err(ValidationFailure('محاولات كثيرة، انتظر قليلًا ثم حاول من جديد'));
