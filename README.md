@@ -19,7 +19,12 @@ flutter run --dart-define=API_BASE_URL=https://store.example.com/api/v1
 flutter test                       # اختبارات الوحدات
 ```
 
-بدون `API_BASE_URL` تظهر في شاشة الدخول خانة لعنوان السيرفر (مثل `192.168.1.5:8000`)، ويُحفظ على الجهاز.
+السيرفر الافتراضي: `https://goldenwoman.net/api/v1`. للتجربة على مشروع محلي اضغط «إعدادات الاتصال» تحت زر الدخول واكتب `127.0.0.1:8000`. نسخة الإصدار تُبنى بعنوان ثابت فيختفي هذا الرابط:
+
+```bash
+flutter build apk --release --dart-define=API_BASE_URL=https://goldenwoman.net/api/v1
+flutter build web --release --dart-define=API_BASE_URL=https://goldenwoman.net/api/v1
+```
 
 ### المتصفح (Chrome)
 

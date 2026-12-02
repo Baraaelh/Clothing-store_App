@@ -26,12 +26,13 @@ class ServerConfig {
   /// العنوان ثابت في النسخة (لا يُعدّل من شاشة الدخول).
   bool get isBuiltIn => ApiConfig.isConfigured;
 
-  /// افتراضيًا (نسخة بلا عنوان ثابت): السيرفر على نفس الجهاز، `php artisan serve`.
-  static const localDefault = 'http://127.0.0.1:8000/api/v1';
+  /// السيرفر الرسمي (افتراضي لكل نسخة). للتجربة على مشروع محلي: «إعدادات الاتصال»
+  /// في شاشة الدخول ← `127.0.0.1:8000` (أو عنوان الجهاز على الواي فاي).
+  static const productionUrl = 'https://goldenwoman.net/api/v1';
 
   Future<void> load() async {
     if (isBuiltIn || _storage == null) return;
-    _url = await _storage.read(key: _key) ?? localDefault;
+    _url = await _storage.read(key: _key) ?? productionUrl;
   }
 
   Future<void> save(String input) async {
