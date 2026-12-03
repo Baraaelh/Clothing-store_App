@@ -42,7 +42,6 @@ Future<void> configureDependencies({
   ServerConfig? serverConfig,
 }) async {
   final server = serverConfig ?? ServerConfig();
-  await server.load();
   // ---- Core ----
   sl
     ..registerSingleton<AppSettings>(settings)

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/theme.dart';
-import '../../../../core/config/server_config.dart';
-import '../../../../core/di/injection.dart';
 import '../cubit/auth_cubit.dart';
 
 class LoginPage extends StatefulWidget {
@@ -14,8 +12,6 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _server = sl<ServerConfig>();
-  late final _serverUrl = TextEditingController(text: _server.url);
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
@@ -23,7 +19,6 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
-    _serverUrl.dispose();
     _username.dispose();
     _password.dispose();
     _passwordFocus.dispose();
@@ -31,36 +26,6 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _submit() => context.read<AuthCubit>().login(_username.text, _password.text);
-
-  /// عنوان السيرفر مخفي في الشاشة؛ يُعدّل من هنا فقط عند الحاجة (نسخة بلا عنوان ثابت).
-  Future<void> _editServer() async {
-    _serverUrl.text = _server.url;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('إعدادات الاتصال'),
-        content: TextField(
-          controller: _serverUrl,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(
-            labelText: 'عنوان السيرفر',
-            hintText: '192.168.1.5:8000',
-            helperText: 'عنوان جهاز المشروع على نفس الشبكة، أو رابط الموقع',
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حفظ')),
-        ],
-      ),
-    );
-    if (saved ?? false) {
-      await _server.save(_serverUrl.text);
-      if (mounted) setState(() {});
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -145,17 +110,6 @@ class _LoginPageState extends State<LoginPage> {
                               ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Text('تسجيل الدخول'),
                         ),
-                        if (!_server.isBuiltIn) ...[
-                          const SizedBox(height: 12),
-                          TextButton.icon(
-                            onPressed: form.submitting ? null : _editServer,
-                            icon: const Icon(Icons.settings_ethernet, size: 18),
-                            label: Text(
-                              'إعدادات الاتصال • ${_server.url.replaceFirst(RegExp(r'^https?://'), '').replaceFirst('/api/v1', '')}',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   );

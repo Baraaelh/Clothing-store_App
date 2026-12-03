@@ -47,8 +47,19 @@ void main() {
     pos = PosLocalDataSource(db, outbox);
     catalog = CatalogLocalDataSource(db, outbox);
     reference = ReferenceData(db);
-    engine = SyncEngine(api: api, database: db, outbox: outbox, session: session, handlers: [SaleOperationHandler(pos)]);
-    auth = AuthRepositoryImpl(remote: AuthRemoteDataSource(api), session: session, settings: const AppSettings(), sync: engine);
+    engine = SyncEngine(
+      api: api,
+      database: db,
+      outbox: outbox,
+      session: session,
+      handlers: [SaleOperationHandler(pos)],
+    );
+    auth = AuthRepositoryImpl(
+      remote: AuthRemoteDataSource(api),
+      session: session,
+      settings: const AppSettings(),
+      sync: engine,
+    );
   });
 
   group('appStore API v1', skip: backend.isEmpty ? 'BACKEND_URL not set' : null, () {
@@ -100,7 +111,10 @@ void main() {
       expect(report.accepted, 2, reason: report.error);
       expect(report.rejected, 0);
 
-      final sales = await pos.getRecentSales(userId: session.requireSession.userId, branchId: session.requireSession.branchId);
+      final sales = await pos.getRecentSales(
+        userId: session.requireSession.userId,
+        branchId: session.requireSession.branchId,
+      );
       expect(sales.take(2).every((s) => s.status == SaleStatus.accepted && (s.number?.isNotEmpty ?? false)), isTrue);
       // بعد الـ Pull: كمية السيرفر الحقيقية، بلا خصم محلي مزدوج.
       expect((await pos.getCatalog()).firstWhere((i) => i.variantId == item.variantId).availableQuantity, before - 2);
@@ -108,7 +122,11 @@ void main() {
 
     test('resending an accepted operation returns already_applied without a second sale', () async {
       final d = await db.database;
-      final accepted = (await d.query(Tables.outbox, where: "status = 'accepted' AND operation_type = 'sale.create'", limit: 1)).single;
+      final accepted = (await d.query(
+        Tables.outbox,
+        where: "status = 'accepted' AND operation_type = 'sale.create'",
+        limit: 1,
+      )).single;
       await d.update(Tables.outbox, {'status': OutboxStatus.pending}, where: 'seq = ?', whereArgs: [accepted['seq']]);
       final report = await engine.push();
       expect(report.accepted, 1);
@@ -192,7 +210,10 @@ void main() {
         ProductDraft(
           name: '${detail.name} *',
           categoryId: detail.categoryId,
-          variants: [for (final v in detail.variants) VariantDraft(id: v.id, colorId: v.colorId, sizeId: v.sizeId, price: v.price)],
+          variants: [
+            for (final v in detail.variants)
+              VariantDraft(id: v.id, colorId: v.colorId, sizeId: v.sizeId, price: v.price),
+          ],
         ),
         includeMinimum: false,
       );

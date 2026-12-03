@@ -46,11 +46,9 @@ class AuthRepositoryImpl implements AuthRepository {
         deviceName: _settings.deviceName,
       );
     } on ApiNotConfiguredException {
-      return const Err(ValidationFailure('اكتب عنوان السيرفر أولًا'));
+      return const Err(ServerFailure('عنوان السيرفر غير مضبوط في هذه النسخة'));
     } on NetworkException {
-      return const Err(
-        NetworkFailure('تعذر الوصول للسيرفر. تأكد أن المشروع يعمل، أو عدّل العنوان من «إعدادات الاتصال»'),
-      );
+      return const Err(NetworkFailure('تعذر الوصول للسيرفر. تأكد من اتصالك بالإنترنت'));
     } on UnauthorizedException {
       return const Err(ValidationFailure('البريد/اسم المستخدم أو كلمة المرور غير صحيحة'));
     } on ServerException catch (e) {
