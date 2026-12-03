@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/config/api_config.dart';
+import '../../../../app/theme.dart';
 import '../cubit/auth_cubit.dart';
 
 class LoginPage extends StatefulWidget {
@@ -25,7 +25,7 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _submit() => context.read<AuthCubit>().login(_username.text, _password.text);
+  Future<void> _submit() => context.read<AuthCubit>().login(_username.text, _password.text);
 
   @override
   Widget build(BuildContext context) {
@@ -44,9 +44,14 @@ class _LoginPageState extends State<LoginPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(Icons.checkroom, size: 64, color: theme.colorScheme.primary),
-                        const SizedBox(height: 12),
-                        Text('متجر الأناقة', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
+                        Text(
+                          'تطبيق الأناقة الذكي',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.brandName,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           'سجّل الدخول للبدء',
@@ -64,12 +69,14 @@ class _LoginPageState extends State<LoginPage> {
                         TextField(
                           controller: _username,
                           enabled: !form.submitting,
-                          autofillHints: const [AutofillHints.username],
+                          autofillHints: const [AutofillHints.email, AutofillHints.username],
+                          keyboardType: TextInputType.emailAddress,
+                          autocorrect: false,
                           textInputAction: TextInputAction.next,
                           onSubmitted: (_) => _passwordFocus.requestFocus(),
                           decoration: const InputDecoration(
-                            labelText: 'اسم المستخدم',
-                            prefixIcon: Icon(Icons.person_outline),
+                            labelText: 'البريد الإلكتروني أو اسم المستخدم',
+                            prefixIcon: Icon(Icons.alternate_email),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -103,13 +110,6 @@ class _LoginPageState extends State<LoginPage> {
                               ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Text('تسجيل الدخول'),
                         ),
-                        if (ApiConfig.isDevMode) ...[
-                          const SizedBox(height: 16),
-                          const _Banner(
-                            icon: Icons.science_outlined,
-                            text: 'وضع تجريبي: الـ API غير مضبوط، فأي اسم وكلمة مرور تدخل كمالك على الفرع 1.',
-                          ),
-                        ],
                       ],
                     ),
                   );

@@ -24,7 +24,7 @@ class Login implements UseCase<Session, LoginParams> {
   @override
   Future<Result<Session>> call(LoginParams params) {
     final username = params.username.trim();
-    if (username.isEmpty) return Future.value(const Err(ValidationFailure('أدخل اسم المستخدم')));
+    if (username.isEmpty) return Future.value(const Err(ValidationFailure('أدخل البريد الإلكتروني أو اسم المستخدم')));
     if (params.password.isEmpty) return Future.value(const Err(ValidationFailure('أدخل كلمة المرور')));
     return _repository.login(username: username, password: params.password);
   }
