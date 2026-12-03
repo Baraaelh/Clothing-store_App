@@ -9,7 +9,7 @@ class ServerConfig {
   /// للاختبارات: عنوان ثابت.
   ServerConfig.fixed(String url) : _url = url;
 
-  static const productionUrl = 'https://goldenwoman.net/api/v1';
+  static const productionUrl = 'https://es.dr-moh-opt.site/api/v1';
 
   final String _url;
 

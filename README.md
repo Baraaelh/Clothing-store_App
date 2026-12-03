@@ -19,11 +19,11 @@ flutter run --dart-define=API_BASE_URL=https://store.example.com/api/v1
 flutter test                       # اختبارات الوحدات
 ```
 
-التطبيق يتصل دائمًا بالسيرفر الرسمي `https://goldenwoman.net/api/v1`، وأي حساب موجود عليه يدخل مباشرة. للتطوير على مشروع محلي مرّر العنوان عند التشغيل: `flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1`. البناء للإصدار:
+التطبيق يتصل دائمًا بالسيرفر الرسمي `https://es.dr-moh-opt.site/api/v1`، وأي حساب موجود عليه يدخل مباشرة. للتطوير على مشروع محلي مرّر العنوان عند التشغيل: `flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1`. البناء للإصدار:
 
 ```bash
-flutter build apk --release --dart-define=API_BASE_URL=https://goldenwoman.net/api/v1
-flutter build web --release --dart-define=API_BASE_URL=https://goldenwoman.net/api/v1
+flutter build apk --release --dart-define=API_BASE_URL=https://es.dr-moh-opt.site/api/v1
+flutter build web --release --dart-define=API_BASE_URL=https://es.dr-moh-opt.site/api/v1
 ```
 
 ### المتصفح (Chrome)
