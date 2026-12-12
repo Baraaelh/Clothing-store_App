@@ -37,6 +37,8 @@ class InventoryState extends Equatable {
     this.loading = true,
     this.totalUnits = 0,
     this.totalValue,
+    this.lowCount = 0,
+    this.outCount = 0,
   });
 
   final List<StockLine> lines;
@@ -48,8 +50,12 @@ class InventoryState extends Equatable {
   /// قيمة المخزون بالتكلفة (فقط لمن يملك صلاحية التكلفة).
   final int? totalValue;
 
+  /// أصناف قاربت على النفاد / نفدت (من كل الأصناف، بغض النظر عن الفلتر).
+  final int lowCount;
+  final int outCount;
+
   @override
-  List<Object?> get props => [lines, filter, query, loading, totalUnits, totalValue];
+  List<Object?> get props => [lines, filter, query, loading, totalUnits, totalValue, lowCount, outCount];
 }
 
 class InventoryCubit extends Cubit<InventoryState> {
@@ -88,6 +94,8 @@ class InventoryCubit extends Cubit<InventoryState> {
         loading: false,
         totalUnits: units,
         totalValue: value,
+        lowCount: all.where((l) => (l.variant.available ?? 0) > 0 && (l.variant.available ?? 0) <= 3).length,
+        outCount: all.where((l) => (l.variant.available ?? 0) <= 0).length,
       ),
     );
   }

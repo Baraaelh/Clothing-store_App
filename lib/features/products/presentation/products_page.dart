@@ -5,7 +5,9 @@ import '../../../core/di/injection.dart';
 import '../../../core/session/session_manager.dart';
 import '../../../core/sync/sync_cubit.dart';
 import '../../../core/utils/money.dart';
+import '../../../app/theme.dart';
 import '../../../core/widgets/color_dot.dart';
+import '../../../core/widgets/ui.dart';
 import '../domain/product.dart';
 import 'product_form_page.dart';
 import 'products_cubit.dart';
@@ -32,12 +34,9 @@ class ProductsPage extends StatelessWidget {
           builder: (context, state) => Column(
             children: [
               Padding(
-                padding: const EdgeInsets.all(12),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'ابحث بالاسم أو الكود أو SKU',
-                  ),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: SearchField(
+                  hint: 'ابحث بالاسم أو الكود أو SKU',
                   onChanged: context.read<ProductsCubit>().search,
                 ),
               ),
@@ -78,32 +77,38 @@ class _ProductTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final price = product.minPrice == product.maxPrice
         ? Money.format(product.minPrice)
         : '${Money.format(product.minPrice)} – ${Money.format(product.maxPrice)}';
-    return Card.outlined(
-      child: ListTile(
+    return Opacity(
+      opacity: product.isActive ? 1 : 0.6,
+      child: AppCard(
         onTap: () => ProductDetailPage.open(context, product.id),
-        leading: CircleAvatar(child: Text('${product.variantCount}')),
-        title: Text(
-          product.name,
-          style: TextStyle(fontWeight: FontWeight.w600, color: product.isActive ? null : Colors.grey),
-        ),
-        subtitle: Text(
-          [product.code, product.categoryName, if (!product.isActive) 'غير فعّال'].whereType<String>().join(' • '),
-        ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
+        child: Row(
           children: [
-            Text(price, style: theme.textTheme.titleSmall),
-            Text(
-              'متاح: ${product.totalAvailable}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: product.totalAvailable == 0 ? theme.colorScheme.error : Colors.green.shade700,
+            InitialAvatar(product.name, size: 52),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(product.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  const SizedBox(height: 2),
+                  Text(
+                    [product.code, product.categoryName, '${product.variantCount} صنف'].whereType<String>().join(' • '),
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      StockPill(product.totalAvailable),
+                      if (!product.isActive) ...[const SizedBox(width: 6), const StatusPill('غير فعّال')],
+                    ],
+                  ),
+                ],
               ),
             ),
+            Text(price, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
           ],
         ),
       ),
@@ -170,31 +175,35 @@ class ProductDetailPage extends StatelessWidget {
                     Text('الأصناف', style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 8),
                     for (final v in product.variants)
-                      Card.outlined(
-                        child: ListTile(
-                          leading: ColorDot(hex: v.colorHex, size: 22),
-                          title: Text(v.label.isEmpty ? v.sku : v.label),
-                          subtitle: Text(
-                            [
-                              v.sku,
-                              if (v.minPrice != null) 'الحد الأدنى ${Money.format(v.minPrice!)}',
-                              if (v.averageCost != null && (session?.canSeeCost ?? false))
-                                'التكلفة ${Money.format(v.averageCost!)}',
-                              if (!v.isActive) 'غير فعّال',
-                            ].join(' • '),
-                          ),
-                          trailing: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(Money.format(v.price), style: Theme.of(context).textTheme.titleSmall),
-                              Text(
-                                v.quantity == null
-                                    ? 'لا رصيد بالفرع'
-                                    : 'متاح ${v.available}${(v.reserved ?? 0) > 0 ? ' • محجوز ${v.reserved}' : ''}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: AppCard(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: ListTile(
+                            leading: ColorDot(hex: v.colorHex, size: 22),
+                            title: Text(v.label.isEmpty ? v.sku : v.label),
+                            subtitle: Text(
+                              [
+                                v.sku,
+                                if (v.minPrice != null) 'الحد الأدنى ${Money.format(v.minPrice!)}',
+                                if (v.averageCost != null && (session?.canSeeCost ?? false))
+                                  'التكلفة ${Money.format(v.averageCost!)}',
+                                if (!v.isActive) 'غير فعّال',
+                              ].join(' • '),
+                            ),
+                            trailing: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(Money.format(v.price), style: Theme.of(context).textTheme.titleSmall),
+                                Text(
+                                  v.quantity == null
+                                      ? 'لا رصيد بالفرع'
+                                      : 'متاح ${v.available}${(v.reserved ?? 0) > 0 ? ' • محجوز ${v.reserved}' : ''}',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

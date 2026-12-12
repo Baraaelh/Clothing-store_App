@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../core/session/session.dart';
+import 'theme.dart';
 import '../core/sync/sync_cubit.dart';
 import '../core/widgets/sync_indicator.dart';
 import '../features/auth/presentation/cubit/auth_cubit.dart';
@@ -78,7 +79,17 @@ class _HomePageState extends State<HomePage> {
       ],
       child: Scaffold(
         appBar: AppBar(
-          title: Text(tab.label),
+          toolbarHeight: 68,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'أهلًا، ${widget.session.userName} • ${widget.session.branch?.name ?? ''}',
+                style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w400),
+              ),
+              Text(tab.label),
+            ],
+          ),
           actions: [
             if (tab == _Tab.pos)
               IconButton(
@@ -180,7 +191,15 @@ class _UserMenu extends StatelessWidget {
     final auth = context.read<AuthCubit>();
     return PopupMenuButton<void>(
       tooltip: 'الحساب',
-      icon: CircleAvatar(radius: 16, child: Text(session.userName.isEmpty ? '?' : session.userName.characters.first)),
+      icon: CircleAvatar(
+        radius: 18,
+        backgroundColor: AppColors.accent,
+        foregroundColor: AppColors.onAccent,
+        child: Text(
+          session.userName.isEmpty ? '?' : session.userName.characters.first,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
       itemBuilder: (_) => [
         PopupMenuItem(
           enabled: false,
