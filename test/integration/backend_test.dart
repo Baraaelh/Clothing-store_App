@@ -192,6 +192,47 @@ void main() {
       expect(stocked.available, 4);
     });
 
+    test('opening stock like the web form: new product (colors x sizes) reaches the server stock', () async {
+      if (session.current == null) {
+        (await auth.login(username: user, password: password)).fold((f) => fail(f.message), (_) {});
+      }
+      await engine.run();
+      final colors = (await reference.colors()).take(2).toList();
+      final sizes = (await reference.sizes()).take(2).toList();
+      final category = (await reference.categories()).first;
+      final name = 'بضاعة افتتاحية ${DateTime.now().millisecondsSinceEpoch}';
+      final spec = NewProductSpec(key: 'p0', name: name, categoryId: category.id, categoryName: category.name);
+      final draft = StockEntryDraft(
+        kind: StockEntryKind.opening,
+        openingDate: DateTime.now(),
+        notes: 'إدخال من التطبيق',
+        rows: [
+          for (final c in colors)
+            for (final s in sizes)
+              StockEntryRow(
+                product: spec,
+                productName: name,
+                colorId: c.id,
+                sizeId: s.id,
+                colorName: c.name,
+                sizeName: s.name,
+                quantity: 3,
+                unitCost: 2000,
+                price: 4500,
+              ),
+        ],
+      );
+      expect(draft.validate(), isNull);
+      await StockEntryDataSource(db, outbox).submit(session.requireSession, draft);
+      final report = (await engine.run())!;
+      expect(report.accepted, 2, reason: report.error); // product.create + opening_stock.create
+      final product = (await catalog.products(query: name)).single;
+      final variants = await catalog.variants(productId: product.id);
+      expect(variants, hasLength(colors.length * sizes.length));
+      expect(variants.map((v) => v.quantity), everyElement(3));
+      expect(variants.map((v) => v.price), everyElement(4500));
+    });
+
     test('editing a product with an old revision is rejected as a conflict', () async {
       final product = (await catalog.products()).first;
       final detail = (await catalog.product(product.id))!;

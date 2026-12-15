@@ -1,6 +1,8 @@
 import 'package:anaqa_mobile/core/database/app_database.dart';
 import 'package:anaqa_mobile/core/sync/change_applier.dart';
+import 'package:anaqa_mobile/core/database/schema.dart';
 import 'package:anaqa_mobile/core/sync/outbox.dart';
+import 'package:anaqa_mobile/core/utils/money.dart';
 import 'package:anaqa_mobile/features/inventory/data/stock_entry_data_source.dart';
 import 'package:anaqa_mobile/features/inventory/domain/stock_entry.dart';
 import 'package:anaqa_mobile/core/data/reference_data.dart';
@@ -106,5 +108,159 @@ void main() {
         {'product_variant_id': 12, 'quantity': 4, 'unit_cost': '20.00'},
       ],
     });
+  });
+
+  test('opening stock with a new product enqueues product.create then opening rows by variant_uuid', () async {
+    final existing = (await catalog.variants(productId: 5)).last; // بدون رصيد
+    const spec = NewProductSpec(key: 'p0', name: ' قميص قطني ', code: 'shirt-1', categoryId: 3, categoryName: 'رجالي');
+    final draft = StockEntryDraft(
+      kind: StockEntryKind.opening,
+      openingDate: DateTime(2026, 11, 18),
+      notes: 'جرد البداية',
+      rows: [
+        const StockEntryRow(
+          product: spec,
+          productName: 'قميص قطني',
+          colorId: 1,
+          sizeId: 2,
+          quantity: 3,
+          unitCost: 2000,
+          price: 3500,
+        ),
+        const StockEntryRow(
+          product: spec,
+          productName: 'قميص قطني',
+          colorId: 1,
+          sizeId: 4,
+          quantity: 2,
+          unitCost: 2000,
+          price: 3500,
+        ),
+        StockEntryRow(variant: existing, productName: 'بنطال', quantity: 1, unitCost: 1500),
+      ],
+    );
+    expect(draft.validate(now: DateTime(2026, 11, 20)), isNull);
+    final uuid = await StockEntryDataSource(db, outbox).submit(testSession, draft, now: DateTime(2026, 11, 20));
+    final ops = await outbox.list(statuses: [OutboxStatus.pending], userId: testSession.userId);
+    final product = ops.singleWhere((o) => o.type == 'product.create');
+    final opening = ops.singleWhere((o) => o.uuid == uuid);
+    expect(opening.type, 'opening_stock.create');
+    expect(opening.dependencies, [product.uuid]);
+    expect(product.payload['name'], 'قميص قطني');
+    expect(product.payload['code'], 'SHIRT-1');
+    expect(product.payload['category_id'], 3);
+    final variants = (product.payload['variants']! as List).cast<Map<String, Object?>>();
+    expect(variants.map((v) => [v['color_id'], v['size_id'], v['selling_price']]), [
+      [1, 2, '35.00'],
+      [1, 4, '35.00'],
+    ]);
+    expect(opening.payload['opening_date'], '2026-11-18');
+    expect(opening.payload['notes'], 'جرد البداية');
+    expect(opening.payload.containsKey('progressive_opening'), isFalse);
+    expect(opening.payload['rows'], [
+      {'variant_uuid': variants[0]['client_uuid'], 'qty': 3, 'cost': '20.00', 'price': '35.00'},
+      {'variant_uuid': variants[1]['client_uuid'], 'qty': 2, 'cost': '20.00', 'price': '35.00'},
+      {'product_variant_id': existing.id, 'qty': 1, 'cost': '15.00', 'price': Money.toDecimalString(existing.price)},
+    ]);
+    // المنتج يُرسل قبل أول المدة في نفس الدفعة (السيرفر يطبق التبعيات بالترتيب).
+    final due = await outbox.due(userId: testSession.userId, branchId: testSession.branchId);
+    expect(due.map((o) => o.type), ['product.create', 'opening_stock.create']);
+  });
+
+  test('progressive opening sends the web declaration and physical_count for stocked variants', () async {
+    final stocked = (await catalog.variants(productId: 5)).first; // الرصيد 5
+    final now = DateTime(2026, 11, 20, 15, 30);
+    final draft = StockEntryDraft(
+      kind: StockEntryKind.opening,
+      progressive: true,
+      declaration: OpeningDeclaration(
+        countedAt: DateTime(2026, 11, 20, 15),
+        evidence: 'جرد الرف الخلفي',
+        confirmed: true,
+      ),
+      rows: [StockEntryRow(variant: stocked, productName: 'بنطال', quantity: 3, unitCost: 1500, physicalCount: 8)],
+    );
+    expect(draft.validate(now: now), isNull);
+    final uuid = await StockEntryDataSource(db, outbox).submit(testSession, draft, now: now);
+    final op = (await outbox.find(uuid))!;
+    expect(op.payload['opening_date'], '2026-11-20');
+    expect(op.payload['progressive_opening'], {
+      'kind': 'late_unrecorded',
+      'counted_at': DateTime(2026, 11, 20, 15).toUtc().toIso8601String(),
+      'evidence': 'جرد الرف الخلفي',
+      'confirmed': true,
+    });
+    expect((op.payload['rows']! as List).single, containsPair('physical_count', 8));
+  });
+
+  test('opening validation mirrors the web rules', () async {
+    final stocked = (await catalog.variants(productId: 5)).first;
+    final now = DateTime(2026, 11, 20, 12);
+    StockEntryDraft opening(
+      List<StockEntryRow> rows, {
+      bool progressive = false,
+      OpeningDeclaration? d,
+      DateTime? date,
+    }) => StockEntryDraft(
+      kind: StockEntryKind.opening,
+      rows: rows,
+      progressive: progressive,
+      declaration: d,
+      openingDate: date ?? now,
+    );
+    final row = StockEntryRow(variant: stocked, productName: 'بنطال', quantity: 3, unitCost: 1500);
+    expect(opening([row]).validate(now: now), contains('رصيد سابق'));
+    expect(opening([], date: DateTime(2026, 11, 21)).validate(now: now), contains('صنفًا'));
+    const spec = NewProductSpec(key: 'p', name: 'قميص', code: 'قميص', categoryId: 1);
+    const fresh = StockEntryRow(
+      product: spec,
+      productName: 'قميص',
+      colorId: 1,
+      sizeId: 1,
+      quantity: 1,
+      unitCost: 0,
+      price: 1000,
+    );
+    expect(opening([fresh]).validate(now: now), contains('كود المنتج'));
+    const ok = NewProductSpec(key: 'p', name: 'قميص', categoryId: 1);
+    const okRow = StockEntryRow(
+      product: ok,
+      productName: 'قميص',
+      colorId: 1,
+      sizeId: 1,
+      quantity: 1,
+      unitCost: 0,
+      price: 1000,
+    );
+    expect(opening([okRow], date: DateTime(2026, 11, 21)).validate(now: now), contains('المستقبل'));
+    expect(opening([okRow]).validate(now: now), isNull);
+    final d = OpeningDeclaration(countedAt: now, evidence: 'جرد فعلي', confirmed: true);
+    expect(opening([okRow], progressive: true, d: d).validate(now: now), contains('التكلفة'.substring(0, 2)));
+    final withPhysical = StockEntryRow(
+      variant: stocked,
+      productName: 'بنطال',
+      quantity: 3,
+      unitCost: 1500,
+      physicalCount: 7,
+    );
+    expect(opening([withPhysical], progressive: true, d: d).validate(now: now), contains('العدد الموجود فعليًا'));
+    expect(
+      opening(
+        [
+          const StockEntryRow(
+            product: ok,
+            productName: 'قميص',
+            colorId: 1,
+            sizeId: 1,
+            quantity: 1,
+            unitCost: 500,
+            price: 1000,
+          ),
+        ],
+        progressive: true,
+        d: OpeningDeclaration(countedAt: now, evidence: 'abc', confirmed: true),
+      ).validate(now: now),
+      contains('مرجع'),
+    );
   });
 }

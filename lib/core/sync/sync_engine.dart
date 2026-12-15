@@ -120,7 +120,7 @@ class SyncEngine {
       if (pull.stopped) return push.merge(pull);
       // العمليات التي كانت تنتظر أصلًا قُبل في هذه الدورة.
       final again = await this.push();
-      final state = await _refreshOperationState();
+      final state = await refreshOperationState();
       return push.merge(pull).merge(again).merge(state);
     } finally {
       _running = false;
@@ -375,9 +375,9 @@ class SyncEngine {
   // ------------------------------------------------------- operation state
 
   /// وضع الفرع (setup / progressive / full) وهل البيع مسموح.
-  Future<SyncReport> _refreshOperationState() async {
+  Future<SyncReport> refreshOperationState() async {
     final session = _session.current;
-    if (session == null || !session.canSell) return const SyncReport();
+    if (session == null || !(session.canSell || session.canOpeningStock)) return const SyncReport();
     try {
       final response = await _api.get(ApiEndpoints.operationState, query: {'branch_id': session.branchId});
       if (response['data'] is Map) {

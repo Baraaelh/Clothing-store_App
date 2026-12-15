@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/data/reference_data.dart';
 import '../../../core/session/session_manager.dart';
+import '../../../core/sync/sync_engine.dart';
 import '../../products/data/catalog_local_data_source.dart';
 import '../../products/domain/product.dart';
 import '../data/stock_entry_data_source.dart';
@@ -101,11 +102,40 @@ class InventoryCubit extends Cubit<InventoryState> {
   }
 }
 
+/// وضع الفرع كما يرجعه السيرفر (`operation-state`).
+enum BranchMode {
+  /// فترة الإعداد: أول المدة بتاريخ رصيد حر (لا يتجاوز اليوم)، والبيع غير مسموح بعد.
+  setup,
+
+  /// تشغيل تدريجي: أول المدة يحتاج إثبات جرد اليوم، مثل الويب.
+  progressive,
+
+  /// أُغلقت فترة الإعداد: لا أول مدة، فقط فواتير شراء.
+  full,
+
+  /// لم تصل حالة الفرع من السيرفر بعد.
+  unknown;
+
+  static BranchMode parse(Object? v) => switch (v) {
+    'setup' => setup,
+    'progressive' => progressive,
+    'full' => full,
+    _ => unknown,
+  };
+}
+
 class StockEntryState extends Equatable {
   const StockEntryState({
     this.variants = const [],
     this.accounts = const [],
+    this.categories = const [],
+    this.colors = const [],
+    this.sizes = const [],
     this.openingAllowed = false,
+    this.canCreateProducts = false,
+    this.mode = BranchMode.unknown,
+    this.salesAllowed,
+    this.loading = true,
     this.saving = false,
     this.saved = false,
     this.error,
@@ -113,40 +143,81 @@ class StockEntryState extends Equatable {
 
   final List<StockLine> variants;
   final List<PaymentAccount> accounts;
+  final List<NamedRef> categories;
+  final List<NamedRef> colors;
+  final List<NamedRef> sizes;
 
   /// بضاعة أول المدة متاحة فقط قبل إغلاق فترة الإعداد في الفرع.
   final bool openingAllowed;
+
+  /// إنشاء منتج جديد من نموذج أول المدة (صلاحية إدارة الكتالوج).
+  final bool canCreateProducts;
+  final BranchMode mode;
+  final bool? salesAllowed;
+  final bool loading;
   final bool saving;
   final bool saved;
   final String? error;
 
+  bool get progressive => mode == BranchMode.progressive;
+
   StockEntryState copyWith({
     List<StockLine>? variants,
     List<PaymentAccount>? accounts,
+    List<NamedRef>? categories,
+    List<NamedRef>? colors,
+    List<NamedRef>? sizes,
     bool? openingAllowed,
+    bool? canCreateProducts,
+    BranchMode? mode,
+    bool? salesAllowed,
+    bool? loading,
     bool? saving,
     bool? saved,
     String? error,
   }) => StockEntryState(
     variants: variants ?? this.variants,
     accounts: accounts ?? this.accounts,
+    categories: categories ?? this.categories,
+    colors: colors ?? this.colors,
+    sizes: sizes ?? this.sizes,
     openingAllowed: openingAllowed ?? this.openingAllowed,
+    canCreateProducts: canCreateProducts ?? this.canCreateProducts,
+    mode: mode ?? this.mode,
+    salesAllowed: salesAllowed ?? this.salesAllowed,
+    loading: loading ?? this.loading,
     saving: saving ?? this.saving,
     saved: saved ?? this.saved,
     error: error,
   );
 
   @override
-  List<Object?> get props => [variants, accounts, openingAllowed, saving, saved, error];
+  List<Object?> get props => [
+    variants,
+    accounts,
+    categories,
+    colors,
+    sizes,
+    openingAllowed,
+    canCreateProducts,
+    mode,
+    salesAllowed,
+    loading,
+    saving,
+    saved,
+    error,
+  ];
 }
 
 class StockEntryCubit extends Cubit<StockEntryState> {
-  StockEntryCubit(this._catalog, this._reference, this._entries, this._session) : super(const StockEntryState());
+  StockEntryCubit(this._catalog, this._reference, this._entries, this._session, this._sync)
+    : super(const StockEntryState());
 
   final CatalogLocalDataSource _catalog;
   final ReferenceData _reference;
   final StockEntryDataSource _entries;
   final SessionManager _session;
+  final SyncEngine _sync;
 
   Future<void> load() async {
     final session = _session.current;
@@ -157,6 +228,9 @@ class StockEntryCubit extends Cubit<StockEntryState> {
         StockLine(productName: products[productId] ?? '', variant: v),
     ];
     final accounts = await _reference.accounts();
+    final categories = await _reference.categories();
+    final colors = await _reference.colors();
+    final sizes = await _reference.sizes();
     final known = await _catalog.isBranchKnown(session.branchId);
     final closedAt = await _catalog.branchOpeningClosedAt(session.branchId);
     if (isClosed) return;
@@ -164,10 +238,24 @@ class StockEntryCubit extends Cubit<StockEntryState> {
       state.copyWith(
         variants: variants,
         accounts: accounts,
+        categories: categories,
+        colors: colors,
+        sizes: sizes,
         openingAllowed: session.canOpeningStock && known && closedAt == null,
+        canCreateProducts: session.canManageCatalog,
+        mode: _mode(await _sync.operationState()),
+        salesAllowed: (await _sync.operationState())?['sales_allowed'] as bool?,
+        loading: false,
       ),
     );
+    // حالة الفرع قد تتغير (مثلًا بدء التشغيل التدريجي من الويب): حدّثها إن توفر اتصال.
+    await _sync.refreshOperationState();
+    final fresh = await _sync.operationState();
+    if (isClosed) return;
+    emit(state.copyWith(mode: _mode(fresh), salesAllowed: fresh?['sales_allowed'] as bool?));
   }
+
+  static BranchMode _mode(Map<String, Object?>? op) => BranchMode.parse(op?['mode']);
 
   Future<List<Party>> searchSuppliers(String query) => _reference.suppliers(query: query);
 
