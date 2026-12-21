@@ -27,6 +27,7 @@ abstract final class Permissions {
   static const salesView = 'sales.view';
   static const customers = 'sales.customers';
   static const overridePrice = 'sales.override_price';
+  static const discountOverride = 'sales.discount_override';
   static const viewCost = 'sales.view_cost';
   static const purchasesView = 'purchases.view';
   static const purchasesManage = 'purchases.manage';
@@ -79,6 +80,9 @@ class Session extends Equatable {
       canAll([Permissions.purchasesView, Permissions.purchasesManage, Permissions.viewCost, Permissions.purchasePost]);
   bool get canOpeningStock => canAll([Permissions.correctSetup, Permissions.viewCost]);
   bool get canSeeCost => can(Permissions.viewCost);
+
+  /// خصم أكبر من حد الكاشير (10% من سعر الأصناف الأساسي).
+  bool get canOverrideDiscount => can(Permissions.discountOverride);
 
   /// الحد الأدنى للسعر: إدارة الكتالوج مع ملكية، أو تجاوز الأسعار مع كل الفروع (نفس قاعدة السيرفر).
   bool get canManageMinimumPrice =>

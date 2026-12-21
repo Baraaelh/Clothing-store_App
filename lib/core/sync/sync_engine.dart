@@ -12,6 +12,7 @@ import '../error/exceptions.dart';
 import '../network/api_client.dart';
 import '../session/session_manager.dart';
 import 'change_applier.dart';
+import 'image_uploads.dart';
 import 'outbox.dart';
 
 /// أثر قبول أو رفض عملية على البيانات المحلية (مثل تحديث حالة فاتورة الجهاز).
@@ -81,6 +82,7 @@ class SyncEngine {
     required AppDatabase database,
     required Outbox outbox,
     required SessionManager session,
+    ImageUploadStore? images,
     List<OperationHandler> handlers = const [],
     ChangeApplier applier = const ChangeApplier(),
     Random? random,
@@ -90,6 +92,7 @@ class SyncEngine {
        _db = database,
        _outbox = outbox,
        _session = session,
+       _images = images,
        _handlers = {for (final h in handlers) h.type: h},
        _applier = applier,
        _random = random ?? Random(),
@@ -99,6 +102,7 @@ class SyncEngine {
   final AppDatabase _db;
   final Outbox _outbox;
   final SessionManager _session;
+  final ImageUploadStore? _images;
   final Map<String, OperationHandler> _handlers;
   final ChangeApplier _applier;
   final Random _random;
@@ -114,7 +118,10 @@ class SyncEngine {
     if (_running) return null;
     _running = true;
     try {
-      final push = await this.push();
+      var push = await this.push();
+      if (push.stopped) return push;
+      // صور الألوان بعد قبول منتجاتها، وقبل الـ Pull ليصل رابطها في نفس الدورة.
+      push = push.merge(await uploadImages());
       if (push.stopped) return push;
       final pull = await this.pull();
       if (pull.stopped) return push.merge(pull);
@@ -279,6 +286,73 @@ class SyncEngine {
       }
     }
     return result['message'] as String?;
+  }
+
+  // -------------------------------------------------------------- images
+
+  /// يرفع صور الألوان المنتظرة. صورة منتج جديد تنتظر قبول عملية `product.create` لمعرفة رقمه.
+  Future<SyncReport> uploadImages() async {
+    final store = _images;
+    final session = _session.current;
+    if (store == null || session == null) return const SyncReport();
+    final pending = await store.list(
+      userId: session.userId,
+      branchId: session.branchId,
+      statuses: const [ImageUploadStatus.pending],
+    );
+    var done = 0;
+    var failed = 0;
+    for (final img in pending) {
+      var productId = img.productId;
+      if (productId == null) {
+        final op = await _outbox.find(img.productOperationUuid!);
+        if (op == null || op.status == OutboxStatus.dismissed) {
+          await store.markFailed(img.id, 'أُلغيت عملية إنشاء المنتج، فلم تُرفع صورته');
+          failed++;
+          continue;
+        }
+        if (op.status == OutboxStatus.review) {
+          await store.markFailed(img.id, 'المنتج يحتاج مراجعة، ارفع الصورة من الويب بعد اعتماده');
+          failed++;
+          continue;
+        }
+        final id = op.result?['product_id'];
+        productId = id is int ? id : int.tryParse('$id');
+        if (op.status != OutboxStatus.accepted || productId == null) continue; // ما زال بالانتظار
+        await store.setProduct(img.id, productId);
+      }
+      try {
+        await _api.postFile(
+          ApiEndpoints.productImages,
+          fields: {
+            'operation_uuid': img.operationUuid,
+            'branch_id': img.branchId,
+            'product_id': productId,
+            'color_id': img.colorId,
+            'schema_version': ApiConfig.schemaVersion,
+          },
+          fileField: 'image',
+          bytes: img.bytes,
+          fileName: img.fileName,
+        );
+        await store.markDone(img.id);
+        done++;
+      } on NetworkException {
+        return SyncReport(accepted: done, rejected: failed, offline: true);
+      } on UnauthorizedException {
+        return SyncReport(accepted: done, rejected: failed, unauthorized: true);
+      } on ApiNotConfiguredException {
+        return SyncReport(accepted: done, rejected: failed, notConfigured: true);
+      } on ServerException catch (e) {
+        if (e.isPermanent) {
+          await store.markFailed(img.id, e.displayMessage);
+          failed++;
+        } else {
+          await store.markRetry(img.id, e.message);
+        }
+      }
+    }
+    return SyncReport(accepted: done, rejected: failed);
   }
 
   // ---------------------------------------------------------------- pull

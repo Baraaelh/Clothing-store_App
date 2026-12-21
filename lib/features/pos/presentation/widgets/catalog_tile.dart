@@ -28,7 +28,7 @@ class CatalogTile extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                InitialAvatar(item.productName, size: 42),
+                ProductThumb(item.productName, imageUrl: item.imageUrl, size: 42),
                 const Spacer(),
                 if (inCart > 0)
                   Container(

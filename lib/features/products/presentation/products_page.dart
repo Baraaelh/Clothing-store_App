@@ -86,7 +86,7 @@ class _ProductTile extends StatelessWidget {
         onTap: () => ProductDetailPage.open(context, product.id),
         child: Row(
           children: [
-            InitialAvatar(product.name, size: 52),
+            ProductThumb(product.name, imageUrl: product.imageUrl, size: 52),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

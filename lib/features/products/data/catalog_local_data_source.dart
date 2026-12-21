@@ -34,7 +34,9 @@ class CatalogLocalDataSource {
              COUNT(v.id) AS variant_count,
              COALESCE(SUM(st.available_quantity), 0) AS total_available,
              COALESCE(MIN(v.selling_price), 0) AS min_price,
-             COALESCE(MAX(v.selling_price), 0) AS max_price
+             COALESCE(MAX(v.selling_price), 0) AS max_price,
+             (SELECT i.thumbnail_url FROM ${Tables.images} i WHERE i.product_id = p.id
+              ORDER BY i.id LIMIT 1) AS image_url
       FROM ${Tables.products} p
       LEFT JOIN ${Tables.categories} cat ON cat.id = p.category_id
       LEFT JOIN ${Tables.variants} v ON v.product_id = p.id AND v.is_active = 1
@@ -55,6 +57,7 @@ class CatalogLocalDataSource {
           totalAvailable: r['total_available']! as int,
           minPrice: r['min_price']! as int,
           maxPrice: r['max_price']! as int,
+          imageUrl: r['image_url'] as String?,
         ),
     ];
   }

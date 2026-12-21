@@ -3,12 +3,16 @@
 //   flutter test test/integration --dart-define=BACKEND_URL=http://127.0.0.1:8000/api/v1 \
 //     --dart-define=BACKEND_USER=owner --dart-define=BACKEND_PASSWORD=...
 // يحتاج فرعًا البيع فيه مسموح، وفيه حساب قبض ومورد ومنتج واحد على الأقل بكمية.
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:anaqa_mobile/core/config/app_settings.dart';
 import 'package:anaqa_mobile/core/data/reference_data.dart';
 import 'package:anaqa_mobile/core/database/app_database.dart';
 import 'package:anaqa_mobile/core/database/schema.dart';
 import 'package:anaqa_mobile/core/network/api_client.dart';
 import 'package:anaqa_mobile/core/session/session_manager.dart';
+import 'package:anaqa_mobile/core/sync/image_uploads.dart';
 import 'package:anaqa_mobile/core/sync/outbox.dart';
 import 'package:anaqa_mobile/core/sync/sync_engine.dart';
 import 'package:anaqa_mobile/features/auth/data/datasources/auth_remote_data_source.dart';
@@ -38,6 +42,7 @@ void main() {
   late CatalogLocalDataSource catalog;
   late ReferenceData reference;
   late AuthRepositoryImpl auth;
+  late ImageUploadStore images;
 
   setUpAll(() async {
     db = await createTestDatabase();
@@ -47,11 +52,13 @@ void main() {
     pos = PosLocalDataSource(db, outbox);
     catalog = CatalogLocalDataSource(db, outbox);
     reference = ReferenceData(db);
+    images = ImageUploadStore(db);
     engine = SyncEngine(
       api: api,
       database: db,
       outbox: outbox,
       session: session,
+      images: images,
       handlers: [SaleOperationHandler(pos)],
     );
     auth = AuthRepositoryImpl(
@@ -231,6 +238,95 @@ void main() {
       expect(variants, hasLength(colors.length * sizes.length));
       expect(variants.map((v) => v.quantity), everyElement(3));
       expect(variants.map((v) => v.price), everyElement(4500));
+    });
+
+    test('purchase like the web: new product + existing variant + color image, date and notes', () async {
+      if (session.current == null) {
+        (await auth.login(username: user, password: password)).fold((f) => fail(f.message), (_) {});
+      }
+      await engine.run();
+      final color = (await reference.colors()).first;
+      final size = (await reference.sizes()).first;
+      final category = (await reference.categories()).first;
+      final supplier = (await reference.suppliers()).first;
+      final existing = (await catalog.variants(productId: (await catalog.products()).first.id)).first;
+      final name = 'شراء جديد ${DateTime.now().millisecondsSinceEpoch}';
+      final png = await File('test/fixtures/color.png').readAsBytes();
+      final spec = NewProductSpec(
+        key: 'n',
+        name: name,
+        categoryId: category.id,
+        images: {color.id: ColorImage(bytes: Uint8List.fromList(png), fileName: 'color.png')},
+      );
+      final draft = StockEntryDraft(
+        kind: StockEntryKind.purchase,
+        supplier: supplier,
+        invoiceDate: DateTime.now(),
+        invoiceNumber: 'INV-${DateTime.now().millisecondsSinceEpoch}',
+        notes: 'استلام من التطبيق',
+        rows: [
+          StockEntryRow(
+            product: spec,
+            productName: name,
+            colorId: color.id,
+            colorName: color.name,
+            sizeId: size.id,
+            quantity: 5,
+            unitCost: 2000,
+            price: 5000,
+          ),
+          StockEntryRow(variant: existing, productName: 'موجود', quantity: 2, unitCost: 1500),
+        ],
+      );
+      expect(draft.validate(), isNull);
+      final uuid = await StockEntryDataSource(db, outbox, images).submit(session.requireSession, draft);
+      final report = (await engine.run())!;
+      final op = (await outbox.find(uuid))!;
+      expect(op.status, OutboxStatus.accepted, reason: '${op.errorMessage}');
+      expect(report.accepted, 3, reason: report.error); // product + purchase + image
+      final product = (await catalog.products(query: name)).single;
+      expect((await catalog.variants(productId: product.id)).single.quantity, 5);
+      expect(product.imageUrl, isNotNull);
+      final done = await images.list(userId: session.requireSession.userId, statuses: const [ImageUploadStatus.done]);
+      expect(done, isNotEmpty);
+    });
+
+    test('opening stock rows carry only web keys and new product images upload', () async {
+      final color = (await reference.colors()).last;
+      final size = (await reference.sizes()).last;
+      final category = (await reference.categories()).first;
+      final name = 'افتتاحي بصورة ${DateTime.now().millisecondsSinceEpoch}';
+      final png = await File('test/fixtures/color.png').readAsBytes();
+      final spec = NewProductSpec(
+        key: 'o',
+        name: name,
+        categoryId: category.id,
+        images: {color.id: ColorImage(bytes: Uint8List.fromList(png), fileName: 'c.png')},
+      );
+      final uuid = await StockEntryDataSource(db, outbox, images).submit(
+        session.requireSession,
+        StockEntryDraft(
+          kind: StockEntryKind.opening,
+          openingDate: DateTime.now(),
+          rows: [
+            StockEntryRow(
+              product: spec,
+              productName: name,
+              colorId: color.id,
+              colorName: color.name,
+              sizeId: size.id,
+              quantity: 2,
+              unitCost: 1000,
+              price: 3000,
+            ),
+          ],
+        ),
+      );
+      final report = (await engine.run())!;
+      final op = (await outbox.find(uuid))!;
+      expect(op.status, OutboxStatus.accepted, reason: '${op.errorMessage}');
+      expect(report.accepted, 3, reason: report.error);
+      expect((await catalog.products(query: name)).single.imageUrl, isNotNull);
     });
 
     test('editing a product with an old revision is rejected as a conflict', () async {

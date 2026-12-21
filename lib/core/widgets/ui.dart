@@ -222,3 +222,41 @@ class InitialAvatar extends StatelessWidget {
     );
   }
 }
+
+/// صورة المنتج من السيرفر (مصغرة)، وإن لم توجد أو تعذر تحميلها: الحرف الأول.
+class ProductThumb extends StatelessWidget {
+  const ProductThumb(this.name, {super.key, this.imageUrl, this.size = 44});
+
+  final String name;
+  final String? imageUrl;
+  final double size;
+
+  /// أصل السيرفر لإكمال الروابط النسبية (يُضبط عند التشغيل).
+  static String origin = '';
+
+  static String? resolve(String? url) {
+    if (url == null || url.isEmpty) return null;
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return '$origin${url.startsWith('/') ? '' : '/'}$url';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = resolve(imageUrl);
+    final fallback = InitialAvatar(name, size: size);
+    if (url == null) return fallback;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.32),
+      child: Image.network(
+        url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        cacheWidth: (size * dpr).round(),
+        errorBuilder: (_, _, _) => fallback,
+        loadingBuilder: (_, child, progress) => progress == null ? child : fallback,
+      ),
+    );
+  }
+}

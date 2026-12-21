@@ -133,6 +133,43 @@ void main() {
     expect(CreateSale.validate(request(i)), isNull);
   });
 
+  test('discount beyond the cashier 10% limit needs the permission and a reason (web rule)', () {
+    const i = CatalogItem(
+      variantId: 12,
+      productId: 5,
+      productCode: 'S',
+      productName: 'ق',
+      sku: 'S',
+      sellingPrice: 10000,
+      availableQuantity: 3,
+    );
+    const account = PaymentAccount(id: 1, name: 'الصندوق', type: 'cash');
+    CheckoutRequest r(int discount, {bool can = false, String? reason}) => CheckoutRequest(
+      lines: const [CartLine(item: i, quantity: 1, unitPrice: 10000)],
+      mode: PaymentMode.paid,
+      account: account,
+      discount: discount,
+      canOverrideDiscount: can,
+      reason: reason,
+    );
+    expect(CreateSale.validate(r(1000)), isNull); // 10% بالضبط مسموح
+    expect(CreateSale.validate(r(1001)), contains('10%'));
+    expect(CreateSale.validate(r(1001, can: true)), contains('سبب'));
+    expect(CreateSale.validate(r(1001, can: true, reason: 'زبون دائم')), isNull);
+    expect(
+      PosLocalDataSource.buildPayload(r(1001, can: true, reason: ' زبون دائم '), {
+        12: {'expected_revision': 'r1'},
+      })['reason'],
+      'زبون دائم',
+    );
+    expect(
+      PosLocalDataSource.buildPayload(r(500, reason: 'x'), {
+        12: {'expected_revision': 'r1'},
+      }).containsKey('reason'),
+      isFalse,
+    );
+  });
+
   test('payload: credit sale sends customer and no payments; discount is an amount object', () {
     const i = CatalogItem(
       variantId: 12,

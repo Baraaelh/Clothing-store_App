@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:anaqa_mobile/core/config/api_config.dart';
 import 'package:anaqa_mobile/core/database/app_database.dart';
 import 'package:anaqa_mobile/core/database/schema.dart';
 import 'package:anaqa_mobile/core/error/exceptions.dart';
+import 'package:anaqa_mobile/core/sync/image_uploads.dart';
 import 'package:anaqa_mobile/core/sync/outbox.dart';
 import 'package:anaqa_mobile/core/sync/sync_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -184,5 +187,99 @@ void main() {
     final report = await engine.push();
     expect(report.rejected, 1);
     expect((await outbox.find('a'))!.errorMessage, 'invalid');
+  });
+
+  test('color images wait for their product, then upload once with the server product id', () async {
+    final images = ImageUploadStore(db);
+    engine = SyncEngine(
+      api: api,
+      database: db,
+      outbox: outbox,
+      images: images,
+      session: await sessionManagerWith(testSession),
+      clock: () => now,
+    );
+    final d = await db.database;
+    await d.transaction((txn) async {
+      await outbox.enqueue(
+        txn,
+        uuid: 'prod-1',
+        type: 'product.create',
+        branchId: 3,
+        userId: 7,
+        payload: {'name': 'فستان'},
+        summary: 'منتج',
+      );
+      await images.enqueue(
+        txn,
+        operationUuid: 'img-1',
+        userId: 7,
+        branchId: 3,
+        productOperationUuid: 'prod-1',
+        colorId: 4,
+        productName: 'فستان',
+        fileName: 'red.jpg',
+        bytes: Uint8List.fromList([1, 2, 3]),
+      );
+    });
+
+    // المنتج لم يُقبل بعد: لا رفع.
+    expect((await engine.uploadImages()).accepted, 0);
+    expect(api.bodiesFor(ApiEndpoints.productImages), isEmpty);
+
+    await d.transaction((txn) => outbox.markAccepted(txn, 'prod-1', {'product_id': 55}));
+    api.on(
+      ApiEndpoints.productImages,
+      (_, _) async => {
+        'status': 'accepted',
+        'result': {'image_id': 1},
+      },
+    );
+    expect((await engine.uploadImages()).accepted, 1);
+    final sent = api.bodiesFor(ApiEndpoints.productImages).single! as Map;
+    expect(sent['product_id'], 55);
+    expect(sent['color_id'], 4);
+    expect(sent['operation_uuid'], 'img-1');
+    expect(sent['image'], 'red.jpg');
+    expect(await images.list(userId: 7, statuses: const [ImageUploadStatus.pending]), isEmpty);
+  });
+
+  test('a rejected image (422) is kept as failed with the server message', () async {
+    final images = ImageUploadStore(db);
+    engine = SyncEngine(
+      api: api,
+      database: db,
+      outbox: outbox,
+      images: images,
+      session: await sessionManagerWith(testSession),
+      clock: () => now,
+    );
+    final d = await db.database;
+    await images.enqueue(
+      d,
+      operationUuid: 'img-2',
+      userId: 7,
+      branchId: 3,
+      productId: 9,
+      colorId: 1,
+      productName: 'قميص',
+      fileName: 'a.png',
+      bytes: Uint8List.fromList([1]),
+    );
+    api.on(
+      ApiEndpoints.productImages,
+      (_, _) async => throw const ServerException(
+        'invalid',
+        statusCode: 422,
+        body: {
+          'errors': {
+            'image': ['صورة هذا اللون موجودة بالفعل.'],
+          },
+        },
+      ),
+    );
+    expect((await engine.uploadImages()).rejected, 1);
+    final failed = (await images.list(userId: 7, statuses: const [ImageUploadStatus.failed])).single;
+    expect(failed.errorMessage, 'صورة هذا اللون موجودة بالفعل.');
   });
 }

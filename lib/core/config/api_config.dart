@@ -24,4 +24,5 @@ abstract final class ApiEndpoints {
   static const pull = '/sync/pull';
   static const push = '/sync/push';
   static const operation = '/sync/operations/{uuid}';
+  static const productImages = '/product-images';
 }

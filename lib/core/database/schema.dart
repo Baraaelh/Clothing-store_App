@@ -12,6 +12,12 @@ abstract final class Tables {
   static const suppliers = 'cache_suppliers';
   static const branches = 'cache_branches';
 
+  /// صورة أساسية لكل منتج ولون (من كيان `images` في المزامنة).
+  static const images = 'cache_images';
+
+  /// صور ألوان اختارها المستخدم وتنتظر الرفع إلى `/product-images` (ليست Cache: لا تُمسح مع إعادة المزامنة).
+  static const pendingImages = 'pending_images';
+
   /// كيانات لا يعرضها التطبيق حاليًا (مبيعات/مشتريات/سندات السيرفر...). تُحفظ كما هي.
   static const other = 'cache_other';
 
@@ -37,6 +43,7 @@ abstract final class Tables {
     customers,
     suppliers,
     branches,
+    images,
     other,
   ];
 }
@@ -56,7 +63,49 @@ abstract final class OutboxStatus {
   static const dismissed = 'dismissed';
 }
 
+/// حالة صورة بانتظار الرفع.
+abstract final class ImageUploadStatus {
+  static const pending = 'pending';
+  static const done = 'done';
+
+  /// رفضها السيرفر أو رُفض منتجها: تظهر في شاشة المزامنة.
+  static const failed = 'failed';
+}
+
 abstract final class Schema {
+  /// جداول أُضيفت في الإصدار 3 (صور المنتجات).
+  static const List<String> v3 = [
+    '''
+    CREATE TABLE ${Tables.images} (
+      id INTEGER PRIMARY KEY,
+      product_id INTEGER NOT NULL,
+      color_id INTEGER,
+      thumbnail_url TEXT,
+      optimized_url TEXT
+    )
+    ''',
+    'CREATE INDEX idx_images_product ON ${Tables.images} (product_id, color_id)',
+    '''
+    CREATE TABLE ${Tables.pendingImages} (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      operation_uuid TEXT NOT NULL UNIQUE,
+      user_id INTEGER NOT NULL,
+      branch_id INTEGER NOT NULL,
+      product_operation_uuid TEXT,
+      product_id INTEGER,
+      color_id INTEGER NOT NULL,
+      product_name TEXT NOT NULL,
+      color_name TEXT,
+      file_name TEXT NOT NULL,
+      bytes BLOB NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      error_message TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )
+    ''',
+  ];
+
   static const List<String> v2 = [
     'CREATE TABLE ${Tables.categories} (id INTEGER PRIMARY KEY, name TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1)',
     'CREATE TABLE ${Tables.colors} (id INTEGER PRIMARY KEY, name TEXT NOT NULL, code TEXT, hex TEXT, is_active INTEGER NOT NULL DEFAULT 1)',

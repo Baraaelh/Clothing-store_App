@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/di/injection.dart';
+import '../../../core/database/schema.dart';
+import '../../../core/sync/image_uploads.dart';
 import '../../../core/sync/outbox.dart';
 import '../../../core/sync/sync_cubit.dart';
 import '../../pos/data/datasources/pos_local_data_source.dart';
@@ -50,7 +52,7 @@ class OperationsPage extends StatelessWidget {
           ),
           body: state.loading
               ? const Center(child: CircularProgressIndicator())
-              : state.review.isEmpty && state.pending.isEmpty
+              : state.isEmpty
               ? const Center(child: Text('كل العمليات وصلت للسيرفر'))
               : ListView(
                   padding: const EdgeInsets.all(12),
@@ -74,6 +76,11 @@ class OperationsPage extends StatelessWidget {
                             ),
                           ),
                         ),
+                      const SizedBox(height: 16),
+                    ],
+                    if (state.images.isNotEmpty) ...[
+                      _header(context, 'صور الألوان (${state.images.length})', Colors.blueGrey.shade700),
+                      for (final img in state.images) _ImageCard(image: img),
                     ],
                   ],
                 ),
@@ -89,6 +96,46 @@ class OperationsPage extends StatelessWidget {
       style: Theme.of(context).textTheme.titleMedium?.copyWith(color: color, fontWeight: FontWeight.bold),
     ),
   );
+}
+
+class _ImageCard extends StatelessWidget {
+  const _ImageCard({required this.image});
+
+  final PendingImage image;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = image.status == ImageUploadStatus.failed;
+    final cubit = context.read<OperationsCubit>();
+    return Card.outlined(
+      child: ListTile(
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: image.bytes.isEmpty
+              ? const Icon(Icons.image_outlined)
+              : Image.memory(image.bytes, width: 48, height: 48, fit: BoxFit.cover),
+        ),
+        title: Text(image.label),
+        subtitle: Text(
+          failed
+              ? (image.errorMessage ?? 'رفض السيرفر الصورة')
+              : image.productId == null
+              ? 'تنتظر اعتماد المنتج على السيرفر'
+              : (image.errorMessage ?? 'تنتظر الرفع'),
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: failed ? Colors.red.shade700 : null),
+        ),
+        trailing: PopupMenuButton<String>(
+          onSelected: (v) => v == 'retry' ? cubit.retryImage(image) : cubit.removeImage(image),
+          itemBuilder: (_) => [
+            if (failed) const PopupMenuItem(value: 'retry', child: Text('إعادة المحاولة')),
+            const PopupMenuItem(value: 'remove', child: Text('حذف الصورة')),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ReviewCard extends StatelessWidget {

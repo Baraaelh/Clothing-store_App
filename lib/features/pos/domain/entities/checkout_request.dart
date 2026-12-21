@@ -29,7 +29,12 @@ class CheckoutRequest extends Equatable {
     this.amountReceived = 0,
     this.customer,
     this.notes,
+    this.reason,
+    this.canOverrideDiscount = false,
   });
+
+  /// أقصى خصم للكاشير بدون صلاحية تجاوز (نفس إعداد السيرفر `sales.cashier_discount_percent`).
+  static const cashierDiscountPercent = 10;
 
   final List<CartLine> lines;
   final PaymentMode mode;
@@ -48,9 +53,22 @@ class CheckoutRequest extends Equatable {
   final Party? customer;
   final String? notes;
 
+  /// سبب اعتماد الخصم الاستثنائي (يُرسل `reason` كما في الويب).
+  final String? reason;
+
+  /// المستخدم يملك `sales.discount_override`.
+  final bool canOverrideDiscount;
+
   int get subtotal => lines.fold(0, (sum, l) => sum + l.lineTotal);
 
   int get total => subtotal - discount;
+
+  /// قيمة الأصناف بسعرها الأساسي قبل أي تعديل أو خصم.
+  int get baseGross => lines.fold(0, (sum, l) => sum + l.item.sellingPrice * l.quantity);
+
+  /// الإجمالي أقل من 90% من السعر الأساسي: يحتاج صلاحية وسببًا.
+  bool get exceedsCashierDiscount =>
+      lines.isNotEmpty && total < (baseGross * (100 - cashierDiscountPercent) + 50) ~/ 100; // تقريب نصف للأعلى كالسيرفر
 
   /// ما يُسجل كمقبوض في الفاتورة.
   int get collected => switch (mode) {
@@ -62,5 +80,16 @@ class CheckoutRequest extends Equatable {
   int get change => mode == PaymentMode.paid && amountReceived > total ? amountReceived - total : 0;
 
   @override
-  List<Object?> get props => [lines, mode, account, discount, paidAmount, amountReceived, customer, notes];
+  List<Object?> get props => [
+    lines,
+    mode,
+    account,
+    discount,
+    paidAmount,
+    amountReceived,
+    customer,
+    notes,
+    reason,
+    canOverrideDiscount,
+  ];
 }

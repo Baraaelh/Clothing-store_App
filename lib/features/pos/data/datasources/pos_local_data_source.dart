@@ -34,6 +34,8 @@ class PosLocalDataSource {
     SELECT v.id AS variant_id, v.product_id, v.sku, v.selling_price, v.minimum_selling_price,
            p.code AS product_code, p.name AS product_name, cat.name AS category_name,
            c.name AS color_name, c.hex AS color_hex, s.name AS size_name,
+           (SELECT i.thumbnail_url FROM ${Tables.images} i WHERE i.product_id = v.product_id
+            ORDER BY (i.color_id = v.color_id) DESC, i.id LIMIT 1) AS image_url,
            st.revision AS stock_revision,
            (st.available_quantity - $_pendingSql) AS available
     FROM ${Tables.variants} v
@@ -258,6 +260,8 @@ class PosLocalDataSource {
       ],
     if (request.discount > 0) 'discount': {'type': 'amount', 'value': Money.toDecimalString(request.discount)},
     if (request.notes?.trim().isNotEmpty ?? false) 'notes': request.notes!.trim(),
+    if (request.exceedsCashierDiscount && (request.reason?.trim().isNotEmpty ?? false))
+      'reason': request.reason!.trim(),
     'rows': [
       for (final line in request.lines)
         {

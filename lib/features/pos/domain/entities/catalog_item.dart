@@ -15,6 +15,7 @@ class CatalogItem extends Equatable {
     this.colorHex,
     this.sizeName,
     this.minimumSellingPrice,
+    this.imageUrl,
   });
 
   factory CatalogItem.fromDb(Map<String, Object?> row) => CatalogItem(
@@ -30,6 +31,7 @@ class CatalogItem extends Equatable {
     sellingPrice: row['selling_price']! as int,
     minimumSellingPrice: row['minimum_selling_price'] as int?,
     availableQuantity: (row['available'] as int?) ?? 0,
+    imageUrl: row['image_url'] as String?,
   );
 
   final int variantId;
@@ -51,6 +53,9 @@ class CatalogItem extends Equatable {
   /// المتاح في الفرع حسب آخر مزامنة، بعد خصم مبيعات الجهاز التي لم يؤكدها السيرفر بعد.
   final int availableQuantity;
 
+  /// صورة اللون (أو أي صورة للمنتج) من السيرفر.
+  final String? imageUrl;
+
   bool get isOutOfStock => availableQuantity <= 0;
 
   String get variantLabel => [colorName, sizeName].whereType<String>().where((s) => s.isNotEmpty).join(' / ');
@@ -69,5 +74,6 @@ class CatalogItem extends Equatable {
     sellingPrice,
     minimumSellingPrice,
     availableQuantity,
+    imageUrl,
   ];
 }

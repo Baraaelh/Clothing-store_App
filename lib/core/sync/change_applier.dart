@@ -110,6 +110,7 @@ class ChangeApplier {
           'opening_stock_closed_at': d['opening_stock_closed_at'],
         },
       ),
+      'images' => (Tables.images, imageRow(id, d)),
       _ => (Tables.other, {'entity': entity, 'id': id, 'data': jsonEncode(d)}),
     };
     if (table == Tables.stocks) {
@@ -156,7 +157,16 @@ class ChangeApplier {
     'customers' => Tables.customers,
     'suppliers' => Tables.suppliers,
     'branches' => Tables.branches,
+    'images' => Tables.images,
     _ => Tables.other,
+  };
+
+  static Map<String, Object?> imageRow(int id, Map<String, Object?> d) => {
+    'id': id,
+    'product_id': d['product_id'],
+    'color_id': d['color_id'],
+    'thumbnail_url': d['thumbnail_url'],
+    'optimized_url': d['optimized_url'],
   };
 
   static int _bool(Object? v) => v == false || v == 0 ? 0 : 1;

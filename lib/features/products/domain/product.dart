@@ -11,10 +11,12 @@ class ProductSummary extends Equatable {
     required this.minPrice,
     required this.maxPrice,
     this.categoryName,
+    this.imageUrl,
   });
 
   final int id;
   final String code;
+  final String? imageUrl;
   final String name;
   final String? categoryName;
   final bool isActive;
@@ -24,7 +26,18 @@ class ProductSummary extends Equatable {
   final int maxPrice;
 
   @override
-  List<Object?> get props => [id, code, name, categoryName, isActive, variantCount, totalAvailable, minPrice, maxPrice];
+  List<Object?> get props => [
+    id,
+    code,
+    name,
+    categoryName,
+    isActive,
+    variantCount,
+    totalAvailable,
+    minPrice,
+    maxPrice,
+    imageUrl,
+  ];
 }
 
 class VariantInfo extends Equatable {

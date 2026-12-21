@@ -28,9 +28,11 @@ import '../network/api_client.dart';
 import '../network/network_info.dart';
 import '../session/session_manager.dart';
 import '../session/session_storage.dart';
+import '../sync/image_uploads.dart';
 import '../sync/outbox.dart';
 import '../sync/sync_cubit.dart';
 import '../sync/sync_engine.dart';
+import '../widgets/ui.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -42,6 +44,8 @@ Future<void> configureDependencies({
   ServerConfig? serverConfig,
 }) async {
   final server = serverConfig ?? ServerConfig();
+  final uri = Uri.tryParse(server.url);
+  ProductThumb.origin = uri == null || !uri.hasAuthority ? '' : uri.origin;
   // ---- Core ----
   sl
     ..registerSingleton<AppSettings>(settings)
@@ -69,7 +73,8 @@ Future<void> configureDependencies({
   // ---- Products & inventory ----
   sl
     ..registerLazySingleton(() => CatalogLocalDataSource(sl(), sl()))
-    ..registerLazySingleton(() => StockEntryDataSource(sl(), sl()))
+    ..registerLazySingleton(() => ImageUploadStore(sl()))
+    ..registerLazySingleton(() => StockEntryDataSource(sl(), sl(), sl()))
     ..registerFactory(() => ProductsCubit(sl(), sl()))
     ..registerFactory(() => InventoryCubit(sl(), sl()));
 
@@ -77,12 +82,19 @@ Future<void> configureDependencies({
   // لربط نوع عملية جديد بأثره المحلي بعد القبول/الرفض: أضف OperationHandler هنا.
   sl
     ..registerLazySingleton(
-      () => SyncEngine(api: sl(), database: sl(), outbox: sl(), session: sl(), handlers: [SaleOperationHandler(sl())]),
+      () => SyncEngine(
+        api: sl(),
+        database: sl(),
+        outbox: sl(),
+        session: sl(),
+        images: sl(),
+        handlers: [SaleOperationHandler(sl())],
+      ),
     )
     ..registerFactory(
       () => SyncCubit(engine: sl(), outbox: sl(), network: sl(), session: sl(), interval: settings.syncInterval),
     )
-    ..registerFactory(() => OperationsCubit(sl(), sl(), sl(), sl()));
+    ..registerFactory(() => OperationsCubit(sl(), sl(), sl(), sl(), sl()));
 
   // ---- Auth ----
   sl

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/data/reference_data.dart';
@@ -39,22 +40,19 @@ class _Line {
             : Money.toDecimalString(stock.variant.averageCost!),
       ),
       price = TextEditingController(text: Money.toDecimalString(stock.variant.price)),
-      minPrice = TextEditingController(),
-      physical = TextEditingController();
+      minPrice = TextEditingController();
 
   _Line.created(this.base, {required int qty, required int? cost, required int? price, required int? minPrice})
     : qty = TextEditingController(text: '$qty'),
       cost = TextEditingController(text: cost == null ? '' : Money.toDecimalString(cost)),
       price = TextEditingController(text: price == null ? '' : Money.toDecimalString(price)),
-      minPrice = TextEditingController(text: minPrice == null ? '' : Money.toDecimalString(minPrice)),
-      physical = TextEditingController();
+      minPrice = TextEditingController(text: minPrice == null ? '' : Money.toDecimalString(minPrice));
 
   final StockEntryRow base;
   final TextEditingController qty;
   final TextEditingController cost;
   final TextEditingController price;
   final TextEditingController minPrice;
-  final TextEditingController physical;
 
   StockEntryRow row() => StockEntryRow(
     variant: base.variant,
@@ -68,11 +66,10 @@ class _Line {
     unitCost: _money(cost.text),
     price: base.isNew ? _money(price.text) : base.variant!.price,
     minPrice: minPrice.text.trim().isEmpty ? null : _money(minPrice.text),
-    physicalCount: int.tryParse(physical.text.trim()),
   );
 
   void dispose() {
-    for (final c in [qty, cost, price, minPrice, physical]) {
+    for (final c in [qty, cost, price, minPrice]) {
       c.dispose();
     }
   }
@@ -91,7 +88,9 @@ class _StockEntryPageState extends State<StockEntryPage> {
   final _notes = TextEditingController();
   final _evidence = TextEditingController();
   DateTime _openingDate = DateTime.now();
-  DateTime _countedAt = DateTime.now();
+  DateTime _invoiceDate = DateTime.now();
+  // دقيقة للخلف: السيرفر يرفض وقت جرد بعد وقته الحالي (فرق الساعة بين الجهاز والسيرفر).
+  DateTime _countedAt = DateTime.now().subtract(const Duration(minutes: 1));
   bool _confirmed = false;
   final List<_Line> _lines = [];
   int _productSeq = 0;
@@ -114,6 +113,7 @@ class _StockEntryPageState extends State<StockEntryPage> {
     initialPayment: _money(_payment.text),
     account: _account,
     notes: _notes.text,
+    invoiceDate: _invoiceDate,
     openingDate: _openingDate,
     progressive: state.progressive,
     declaration: state.progressive
@@ -122,18 +122,7 @@ class _StockEntryPageState extends State<StockEntryPage> {
     rows: [for (final l in _lines) l.row()],
   );
 
-  void _setKind(StockEntryKind kind) {
-    setState(() {
-      _kind = kind;
-      // فاتورة الشراء للأصناف الموجودة فقط.
-      if (kind == StockEntryKind.purchase) {
-        _lines.removeWhere((l) {
-          if (l.base.isNew) l.dispose();
-          return l.base.isNew;
-        });
-      }
-    });
-  }
+  void _setKind(StockEntryKind kind) => setState(() => _kind = kind);
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +190,7 @@ class _StockEntryPageState extends State<StockEntryPage> {
                       ),
                       const SizedBox(height: 14),
                     ],
-                    if (opening) ..._openingHeader(context, state) else ..._purchaseHeader(cubit),
+                    if (opening) ..._openingHeader(context, state) else ..._purchaseHeader(context, cubit),
                     const SizedBox(height: 18),
                     _sectionTitle(context, opening ? '1. إضافة الأصناف' : 'الأصناف'),
                     const SizedBox(height: 8),
@@ -214,7 +203,7 @@ class _StockEntryPageState extends State<StockEntryPage> {
                             label: const Text('منتج موجود'),
                           ),
                         ),
-                        if (opening && state.canCreateProducts) ...[
+                        if (state.canCreateProducts) ...[
                           const SizedBox(width: 8),
                           Expanded(
                             child: FilledButton.tonalIcon(
@@ -257,7 +246,7 @@ class _StockEntryPageState extends State<StockEntryPage> {
   Widget _sectionTitle(BuildContext context, String text) =>
       Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700));
 
-  List<Widget> _purchaseHeader(StockEntryCubit cubit) => [
+  List<Widget> _purchaseHeader(BuildContext context, StockEntryCubit cubit) => [
     PartyField(
       label: 'المورد',
       icon: Icons.local_shipping_outlined,
@@ -268,7 +257,39 @@ class _StockEntryPageState extends State<StockEntryPage> {
     const SizedBox(height: 12),
     TextField(
       controller: _invoice,
-      decoration: const InputDecoration(labelText: 'رقم فاتورة المورد (اختياري)'),
+      maxLength: 100,
+      decoration: const InputDecoration(labelText: 'رقم فاتورة المورد (اختياري)', counterText: ''),
+    ),
+    const SizedBox(height: 12),
+    InkWell(
+      onTap: () async {
+        final today = DateTime.now();
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: _invoiceDate.isAfter(today) ? today : _invoiceDate,
+          firstDate: DateTime(today.year - 5),
+          lastDate: today,
+        );
+        if (picked != null) setState(() => _invoiceDate = picked);
+      },
+      child: InputDecorator(
+        decoration: const InputDecoration(labelText: 'تاريخ الفاتورة', prefixIcon: Icon(Icons.event)),
+        child: Text(_fmtDate(_invoiceDate)),
+      ),
+    ),
+    if (!_isToday(_invoiceDate))
+      const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text(
+          'تاريخ سابق: يرفضه السيرفر إن كانت للأصناف حركات مخزون أحدث (نفس قاعدة الويب).',
+          style: TextStyle(color: AppColors.warning, fontSize: 12),
+        ),
+      ),
+    const SizedBox(height: 12),
+    TextField(
+      controller: _notes,
+      maxLength: 2000,
+      decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)', counterText: ''),
     ),
   ];
 
@@ -308,7 +329,15 @@ class _StockEntryPageState extends State<StockEntryPage> {
           counterText: '',
         ),
       ),
-      if (state.progressive) ...[const SizedBox(height: 12), _declaration(context)],
+      if (state.progressive) ...[
+        const SizedBox(height: 12),
+        _declaration(context),
+        const SizedBox(height: 6),
+        Text(
+          'مهم: زامن هذا الإدخال اليوم وأنت متصل. السيرفر يقبل إثبات البضاعة القديمة بتاريخ يوم الجرد نفسه فقط.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.warning),
+        ),
+      ],
     ];
   }
 
@@ -401,7 +430,6 @@ class _StockEntryPageState extends State<StockEntryPage> {
 
   Widget _lineCard(BuildContext context, StockEntryState state, int i, _Line line, bool opening) {
     final base = line.base;
-    final needsPhysical = opening && state.progressive && base.recorded > 0;
     final canMin = sl<SessionManager>().current?.canManageMinimumPrice ?? false;
     return Padding(
       padding: const EdgeInsets.only(top: 10),
@@ -447,19 +475,22 @@ class _StockEntryPageState extends State<StockEntryPage> {
                 Expanded(child: _num(line.qty, 'الكمية')),
                 const SizedBox(width: 8),
                 Expanded(child: _num(line.cost, 'تكلفة الوحدة ₪', decimal: true)),
-                if (opening) ...[
+                if (opening || base.isNew) ...[
                   const SizedBox(width: 8),
                   Expanded(child: _num(line.price, 'سعر البيع ₪', decimal: true, enabled: base.isNew)),
                 ],
               ],
             ),
-            if (opening && base.isNew && canMin) ...[
+            if (base.isNew && canMin) ...[
               const SizedBox(height: 8),
               _num(line.minPrice, 'الحد الأدنى للبيع ₪ (اختياري)', decimal: true),
             ],
-            if (needsPhysical) ...[
+            if (opening && state.progressive && base.recorded > 0) ...[
               const SizedBox(height: 8),
-              _num(line.physical, 'العدد الموجود فعليًا بعد الجرد (= ${base.recorded} + الكمية)'),
+              const Text(
+                'عليه رصيد مسجل: الزيادة تُسجل بفاتورة شراء، أو بالجرد الفعلي من الويب.',
+                style: TextStyle(color: AppColors.danger, fontSize: 12),
+              ),
             ],
           ],
         ),
@@ -524,6 +555,7 @@ class _StockEntryPageState extends State<StockEntryPage> {
       code: result.code,
       categoryId: result.category.id,
       categoryName: result.category.name,
+      images: result.images,
     );
     setState(() {
       for (final color in result.colors) {
@@ -551,6 +583,11 @@ class _StockEntryPageState extends State<StockEntryPage> {
     });
   }
 
+  static bool _isToday(DateTime d) {
+    final n = DateTime.now();
+    return d.year == n.year && d.month == n.month && d.day == n.day;
+  }
+
   static String _fmtDate(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
@@ -566,8 +603,10 @@ class _NewProductResult {
     required this.cost,
     required this.price,
     required this.minPrice,
+    required this.images,
   });
 
+  final Map<int, ColorImage> images;
   final String name;
   final String? code;
   final NamedRef category;
@@ -607,7 +646,113 @@ class _NewProductSheetState extends State<_NewProductSheet> {
   NamedRef? _category;
   final Set<int> _colors = {};
   final Set<int> _sizes = {};
+  final Map<int, ColorImage> _images = {};
   String? _error;
+
+  /// صورة اللون (اختيارية) كما في قسم "صور الألوان" بالويب.
+  Future<void> _pickImage(int colorId) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('الكاميرا'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('المعرض'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+            if (_images.containsKey(colorId))
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: AppColors.danger),
+                title: const Text('إزالة الصورة'),
+                onTap: () {
+                  setState(() => _images.remove(colorId));
+                  Navigator.pop(context);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+    try {
+      final file = await ImagePicker().pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.length > ColorImage.maxBytes) {
+        return setState(() => _error = 'حجم الصورة أكبر من 4 ميجابايت');
+      }
+      final ext = file.name.toLowerCase().split('.').last;
+      final name = ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? file.name : 'color-$colorId.jpg';
+      setState(() {
+        _images[colorId] = ColorImage(bytes: bytes, fileName: name);
+        _error = null;
+      });
+    } on Exception {
+      setState(() => _error = 'تعذر فتح الصورة. تأكد من إذن الكاميرا أو المعرض.');
+    }
+  }
+
+  Widget _colorImages() {
+    final selected = [
+      for (final c in widget.colors)
+        if (_colors.contains(c.id)) c,
+    ];
+    if (selected.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        const Text('صور الألوان (اختياري)', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        const Text(
+          'صورة لكل لون تظهر مع كل مقاساته. تُرفع تلقائيًا بعد اعتماد المنتج على السيرفر.',
+          style: TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final c in selected)
+              InkWell(
+                onTap: () => _pickImage(c.id),
+                borderRadius: BorderRadius.circular(AppRadius.field),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 76,
+                      height: 76,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadius.field),
+                        border: Border.all(color: AppColors.line),
+                        color: AppColors.background,
+                      ),
+                      child: _images[c.id] == null
+                          ? const Icon(Icons.add_a_photo_outlined, color: AppColors.muted)
+                          : Image.memory(_images[c.id]!.bytes, fit: BoxFit.cover),
+                    ),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      width: 76,
+                      child: Text(c.name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 
   @override
   void dispose() {
@@ -631,7 +776,7 @@ class _NewProductSheetState extends State<_NewProductSheet> {
       _ when _colors.isEmpty => 'اختر لونًا واحدًا على الأقل',
       _ when _sizes.isEmpty => 'اختر مقاسًا واحدًا على الأقل',
       _ when qty == null || qty < 1 => 'الكمية لكل تركيبة يجب أن تكون 1 أو أكثر',
-      _ when _colors.length * _sizes.length > 300 => 'عدد التركيبات أكبر من 300',
+      _ when _colors.length * _sizes.length > 100 => 'الحد الأقصى 100 تركيبة لون ومقاس للمنتج الواحد',
       _ => null,
     };
     if (error != null) return setState(() => _error = error);
@@ -653,6 +798,10 @@ class _NewProductSheetState extends State<_NewProductSheet> {
         cost: _amount(_cost),
         price: _amount(_price),
         minPrice: widget.canMinimum ? _amount(_min) : null,
+        images: {
+          for (final e in _images.entries)
+            if (_colors.contains(e.key)) e.key: e.value,
+        },
       ),
     );
   }
@@ -701,6 +850,7 @@ class _NewProductSheetState extends State<_NewProductSheet> {
                   ),
                   const SizedBox(height: 16),
                   _chips('الألوان', widget.colors, _colors, showHex: true),
+                  _colorImages(),
                   const SizedBox(height: 12),
                   _chips('المقاسات', widget.sizes, _sizes),
                   const SizedBox(height: 16),

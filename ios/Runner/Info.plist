@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>لتصوير ألوان المنتجات وإضافتها للكتالوج</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>لاختيار صور ألوان المنتجات من المعرض</string>
 </dict>
 </plist>

@@ -22,6 +22,15 @@ class FakeApi extends ApiClient {
   Future<Map<String, Object?>> post(String endpoint, {Map<String, Object> pathParams = const {}, Object? body}) =>
       _handle(ApiClient.resolvePath(endpoint, pathParams), body, null);
 
+  @override
+  Future<Map<String, Object?>> postFile(
+    String endpoint, {
+    required Map<String, Object> fields,
+    required String fileField,
+    required List<int> bytes,
+    required String fileName,
+  }) => _handle(endpoint, {...fields, fileField: fileName, 'bytes': bytes.length}, null);
+
   Future<Map<String, Object?>> _handle(String path, Object? body, Map<String, Object?>? query) {
     calls.add((path, body));
     final handler = routes[path];

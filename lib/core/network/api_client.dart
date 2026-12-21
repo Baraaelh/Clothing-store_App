@@ -52,6 +52,23 @@ class ApiClient {
   Future<Map<String, Object?>> post(String endpoint, {Map<String, Object> pathParams = const {}, Object? body}) =>
       _send(() => _dio.post<Object?>(resolvePath(endpoint, pathParams), data: body));
 
+  /// رفع ملف (multipart/form-data) مع حقول نصية.
+  Future<Map<String, Object?>> postFile(
+    String endpoint, {
+    required Map<String, Object> fields,
+    required String fileField,
+    required List<int> bytes,
+    required String fileName,
+  }) => _send(
+    () => _dio.post<Object?>(
+      endpoint,
+      data: FormData.fromMap({
+        for (final e in fields.entries) e.key: '${e.value}',
+        fileField: MultipartFile.fromBytes(bytes, filename: fileName),
+      }),
+    ),
+  );
+
   Future<Map<String, Object?>> _send(Future<Response<Object?>> Function() request) async {
     if (!_server.isConfigured) throw const ApiNotConfiguredException();
     _dio.options.baseUrl = _server.url;

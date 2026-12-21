@@ -30,6 +30,13 @@ class CreateSale implements UseCase<Sale, CheckoutRequest> {
     }
     if (request.discount < 0) return 'الخصم لا يمكن أن يكون سالبًا';
     if (request.discount > request.subtotal) return 'الخصم أكبر من قيمة الفاتورة';
+    if (request.exceedsCashierDiscount) {
+      if (!request.canOverrideDiscount) {
+        return 'الخصم يتجاوز ${CheckoutRequest.cashierDiscountPercent}% المسموحة للكاشير. يلزم مستخدم بصلاحية تجاوز الخصم.';
+      }
+      if (request.reason?.trim().isEmpty ?? true) return 'اكتب سبب اعتماد الخصم الاستثنائي';
+    }
+    if ((request.notes?.length ?? 0) > 2000) return 'الملاحظات طويلة جدًا';
     if (request.mode.needsCustomer && request.customer == null) return 'اختر الزبون للبيع ${request.mode.label}';
     if (request.mode != PaymentMode.credit && request.account == null) return 'اختر حساب القبض';
     if (request.mode == PaymentMode.partial) {

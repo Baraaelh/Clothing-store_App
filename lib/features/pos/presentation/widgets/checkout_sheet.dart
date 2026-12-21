@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/data/reference_data.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/session/session_manager.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/party_picker.dart';
 import '../../domain/entities/checkout_request.dart';
@@ -39,9 +40,14 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   final _discount = TextEditingController();
   final _received = TextEditingController();
   final _partial = TextEditingController();
+  final _reason = TextEditingController();
+  final _notes = TextEditingController();
+  final bool _canOverride = sl<SessionManager>().current?.canOverrideDiscount ?? false;
 
   @override
   void dispose() {
+    _reason.dispose();
+    _notes.dispose();
     _discount.dispose();
     _received.dispose();
     _partial.dispose();
@@ -58,6 +64,9 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     paidAmount: _parse(_partial.text),
     amountReceived: _parse(_received.text),
     customer: _customer,
+    notes: _notes.text,
+    reason: _reason.text,
+    canOverrideDiscount: _canOverride,
   );
 
   @override
@@ -124,6 +133,24 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                   ),
                   onChanged: (v) => context.read<CartCubit>().setDiscount(_parse(v)),
                 ),
+                if (request.exceedsCashierDiscount) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _canOverride
+                        ? 'الخصم أكبر من ${CheckoutRequest.cashierDiscountPercent}%: اكتب سبب الاعتماد.'
+                        : 'الخصم أكبر من ${CheckoutRequest.cashierDiscountPercent}% المسموحة للكاشير.',
+                    style: const TextStyle(color: Colors.orange),
+                  ),
+                  if (_canOverride) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _reason,
+                      maxLength: 500,
+                      decoration: const InputDecoration(labelText: 'سبب الخصم الاستثنائي', counterText: ''),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ],
+                ],
                 if (_mode == PaymentMode.partial) ...[
                   const SizedBox(height: 12),
                   TextField(
@@ -148,6 +175,16 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     onChanged: (_) => setState(() {}),
                   ),
                 ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _notes,
+                  maxLength: 2000,
+                  decoration: const InputDecoration(
+                    labelText: 'ملاحظات (اختياري)',
+                    prefixIcon: Icon(Icons.notes_outlined),
+                    counterText: '',
+                  ),
+                ),
                 const SizedBox(height: 16),
                 _row('الإجمالي', Money.format(request.total), bold: true),
                 if (_mode == PaymentMode.paid && request.amountReceived > 0)

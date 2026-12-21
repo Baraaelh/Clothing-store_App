@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:anaqa_mobile/core/database/app_database.dart';
 import 'package:anaqa_mobile/core/sync/change_applier.dart';
 import 'package:anaqa_mobile/core/database/schema.dart';
+import 'package:anaqa_mobile/core/sync/image_uploads.dart';
 import 'package:anaqa_mobile/core/sync/outbox.dart';
 import 'package:anaqa_mobile/core/utils/money.dart';
 import 'package:anaqa_mobile/features/inventory/data/stock_entry_data_source.dart';
@@ -167,9 +170,9 @@ void main() {
     expect(due.map((o) => o.type), ['product.create', 'opening_stock.create']);
   });
 
-  test('progressive opening sends the web declaration and physical_count for stocked variants', () async {
-    final stocked = (await catalog.variants(productId: 5)).first; // الرصيد 5
+  test('progressive opening sends the web declaration and only web row keys', () async {
     final now = DateTime(2026, 11, 20, 15, 30);
+    const spec = NewProductSpec(key: 'p', name: 'قميص', categoryId: 1);
     final draft = StockEntryDraft(
       kind: StockEntryKind.opening,
       progressive: true,
@@ -178,7 +181,17 @@ void main() {
         evidence: 'جرد الرف الخلفي',
         confirmed: true,
       ),
-      rows: [StockEntryRow(variant: stocked, productName: 'بنطال', quantity: 3, unitCost: 1500, physicalCount: 8)],
+      rows: const [
+        StockEntryRow(
+          product: spec,
+          productName: 'قميص',
+          colorId: 1,
+          sizeId: 1,
+          quantity: 3,
+          unitCost: 1500,
+          price: 3000,
+        ),
+      ],
     );
     expect(draft.validate(now: now), isNull);
     final uuid = await StockEntryDataSource(db, outbox).submit(testSession, draft, now: now);
@@ -190,7 +203,54 @@ void main() {
       'evidence': 'جرد الرف الخلفي',
       'confirmed': true,
     });
-    expect((op.payload['rows']! as List).single, containsPair('physical_count', 8));
+    expect(((op.payload['rows']! as List).single as Map).keys.toSet(), {'variant_uuid', 'qty', 'cost', 'price'});
+  });
+
+  test('purchase can add a new product with color image like the web', () async {
+    final images = ImageUploadStore(db);
+    final spec = NewProductSpec(
+      key: 'n',
+      name: 'فستان',
+      categoryId: 1,
+      images: {
+        1: ColorImage(bytes: Uint8List.fromList([1, 2, 3]), fileName: 'red.jpg'),
+      },
+    );
+    final stocked = (await catalog.variants(productId: 5)).first;
+    final draft = StockEntryDraft(
+      kind: StockEntryKind.purchase,
+      supplier: const Party(id: 9, name: 'مورد'),
+      invoiceDate: DateTime(2026, 11, 18),
+      notes: ' دفعة الشتاء ',
+      rows: [
+        StockEntryRow(
+          product: spec,
+          productName: 'فستان',
+          colorId: 1,
+          colorName: 'أحمر',
+          sizeId: 1,
+          quantity: 4,
+          unitCost: 2000,
+          price: 5000,
+        ),
+        StockEntryRow(variant: stocked, productName: 'بنطال', quantity: 2, unitCost: 1500),
+      ],
+    );
+    expect(draft.validate(now: DateTime(2026, 11, 20)), isNull);
+    final uuid = await StockEntryDataSource(db, outbox, images).submit(testSession, draft, now: DateTime(2026, 11, 20));
+    final op = (await outbox.find(uuid))!;
+    expect(op.payload['invoice_date'], '2026-11-18');
+    expect(op.payload['notes'], 'دفعة الشتاء');
+    final rows = (op.payload['rows']! as List).cast<Map<String, Object?>>();
+    expect(rows.first.keys.toSet(), {'variant_uuid', 'quantity', 'unit_cost'});
+    expect(rows.last['product_variant_id'], stocked.id);
+    expect(op.dependencies, hasLength(1));
+    final product = (await outbox.find(op.dependencies.single))!;
+    expect(product.type, 'product.create');
+    expect(((product.payload['variants']! as List).single as Map)['client_uuid'], rows.first['variant_uuid']);
+    final queued = await images.list(userId: testSession.userId, statuses: const [ImageUploadStatus.pending]);
+    expect(queued.single.productOperationUuid, product.uuid);
+    expect(queued.single.label, 'فستان — أحمر');
   });
 
   test('opening validation mirrors the web rules', () async {
@@ -236,14 +296,7 @@ void main() {
     expect(opening([okRow]).validate(now: now), isNull);
     final d = OpeningDeclaration(countedAt: now, evidence: 'جرد فعلي', confirmed: true);
     expect(opening([okRow], progressive: true, d: d).validate(now: now), contains('التكلفة'.substring(0, 2)));
-    final withPhysical = StockEntryRow(
-      variant: stocked,
-      productName: 'بنطال',
-      quantity: 3,
-      unitCost: 1500,
-      physicalCount: 7,
-    );
-    expect(opening([withPhysical], progressive: true, d: d).validate(now: now), contains('العدد الموجود فعليًا'));
+    expect(opening([row], progressive: true, d: d).validate(now: now), contains('فاتورة شراء'));
     expect(
       opening(
         [
